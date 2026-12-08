@@ -190,6 +190,8 @@ export function MaschineFormClient({ maschine, kategorien }: MaschineFormClientP
     if (result.success) {
       toast.success("Maschine gelöscht.");
       router.push("/admin/maschinen");
+    } else {
+      toast.error(`Löschen fehlgeschlagen: ${result.error ?? "Unbekannter Fehler"}`);
     }
   }
 
@@ -220,7 +222,11 @@ export function MaschineFormClient({ maschine, kategorien }: MaschineFormClientP
             </div>
             <div>
               <Label>Zustand</Label>
-              <Select value={zustand} onValueChange={(v) => setZustand(v as "neu" | "gebraucht")}>
+              <Select
+                value={zustand}
+                onValueChange={(v) => setZustand(v as "neu" | "gebraucht")}
+                items={{ gebraucht: "Gebraucht", neu: "Neu" }}
+              >
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="gebraucht">Gebraucht</SelectItem>
@@ -234,6 +240,15 @@ export function MaschineFormClient({ maschine, kategorien }: MaschineFormClientP
             <Select
               value={kategorieId || "__none__"}
               onValueChange={(v) => setKategorieId(v === "__none__" || v == null ? "" : v)}
+              items={{
+                __none__: "Keine Kategorie",
+                ...Object.fromEntries(
+                  roots.flatMap((parent) => [
+                    [parent.id, parent.name],
+                    ...(childrenByParent.get(parent.id) ?? []).map((sub) => [sub.id, `${parent.name} › ${sub.name}`]),
+                  ])
+                ),
+              }}
             >
               <SelectTrigger className="mt-1"><SelectValue placeholder="Keine Kategorie" /></SelectTrigger>
               <SelectContent>

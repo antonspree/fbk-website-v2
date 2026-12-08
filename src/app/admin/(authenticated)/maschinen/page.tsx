@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { listMaschinenAdmin } from "@/lib/db/queries";
 import { formatPreis } from "@/lib/utils";
+import { MaschineLoeschenButton } from "@/components/admin/MaschineLoeschenButton";
 
 async function getMaschinen(suche?: string) {
   return listMaschinenAdmin(suche);
@@ -107,6 +108,7 @@ export default async function AdminMaschinenPage({ searchParams }: Props) {
                       >
                         <Pencil className="w-4 h-4" />
                       </Link>
+                      <MaschineLoeschenButton id={m.id} titel={m.titel} />
                     </div>
                   </td>
                 </tr>

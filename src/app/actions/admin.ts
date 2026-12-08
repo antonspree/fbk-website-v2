@@ -86,16 +86,39 @@ export async function updateKategorie(
     name?: string;
     slug?: string;
     beschreibung?: string | null;
+    parent_id?: string | null;
   }
 ): Promise<{ success: true; data: Kategorie } | { success: false; error: string }> {
   try {
     await requireAdmin();
+    if (data.name !== undefined && !data.name.trim()) {
+      return { success: false, error: "Name darf nicht leer sein." };
+    }
+    if (data.slug !== undefined && !data.slug.trim()) {
+      return { success: false, error: "Slug darf nicht leer sein." };
+    }
+    if (data.parent_id) {
+      // Nur zwei Ebenen: Ziel muss eine Hauptkategorie sein, die verschobene Kategorie darf keine Unterkategorien haben.
+      if (data.parent_id === id) {
+        return { success: false, error: "Eine Kategorie kann nicht sich selbst untergeordnet werden." };
+      }
+      const [parent] = await db.select().from(kategorien).where(eq(kategorien.id, data.parent_id)).limit(1);
+      if (!parent) return { success: false, error: "Übergeordnete Kategorie nicht gefunden." };
+      if (parent.parentId !== null) {
+        return { success: false, error: "Unterkategorien können nur einer Hauptkategorie zugeordnet werden." };
+      }
+      const [child] = await db.select({ id: kategorien.id }).from(kategorien).where(eq(kategorien.parentId, id)).limit(1);
+      if (child) {
+        return { success: false, error: "Kategorie hat Unterkategorien und kann nicht selbst Unterkategorie werden." };
+      }
+    }
     const [row] = await db
       .update(kategorien)
       .set({
-        ...(data.name !== undefined && { name: data.name }),
-        ...(data.slug !== undefined && { slug: data.slug }),
-        ...(data.beschreibung !== undefined && { beschreibung: data.beschreibung }),
+        ...(data.name !== undefined && { name: data.name.trim() }),
+        ...(data.slug !== undefined && { slug: data.slug.trim() }),
+        ...(data.beschreibung !== undefined && { beschreibung: data.beschreibung?.trim() || null }),
+        ...(data.parent_id !== undefined && { parentId: data.parent_id || null }),
         ...(data.icon !== undefined && { icon: data.icon?.trim() || null }),
         ...(data.icon_url !== undefined && { iconUrl: data.icon_url?.trim() || null }),
       })
@@ -104,10 +127,16 @@ export async function updateKategorie(
     if (!row) return { success: false, error: "Kategorie nicht gefunden." };
     revalidatePath("/admin/kategorien");
     revalidatePath("/maschinen");
+    revalidatePath("/maschinen-neu");
     revalidatePath("/");
     return { success: true, data: mapKategorie(row) };
   } catch (e) {
-    return { success: false, error: e instanceof Error ? e.message : "Unbekannter Fehler" };
+    const msg = e instanceof Error ? e.message : "Unbekannter Fehler";
+    const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
+    if (/duplicate key|unique/i.test(`${msg} ${cause}`)) {
+      return { success: false, error: "Dieser Slug ist bereits vergeben." };
+    }
+    return { success: false, error: msg };
   }
 }
 

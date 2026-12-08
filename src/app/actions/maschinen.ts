@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { del, put } from "@vercel/blob";
 import { db } from "@/lib/db";
-import { maschinen, maschinenBilder } from "@/lib/db/schema";
+import { anfragen, angebote, maschinen, maschinenBilder } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/require-admin";
 import { generateSlug } from "@/lib/utils";
 
@@ -90,8 +90,16 @@ export async function deleteMaschine(id: string) {
       .select({ url: maschinenBilder.url })
       .from(maschinenBilder)
       .where(eq(maschinenBilder.maschineId, id));
+    // Anfragen bleiben erhalten (nur Verknüpfung lösen), Angebote zur Maschine entfallen.
+    // Bilder-Zeilen löscht die DB per ON DELETE CASCADE.
+    await db.batch([
+      db.update(anfragen).set({ maschineId: null }).where(eq(anfragen.maschineId, id)),
+      db.delete(angebote).where(eq(angebote.maschineId, id)),
+      db.delete(maschinen).where(eq(maschinen.id, id)),
+    ]);
+    // Blobs erst nach erfolgreichem DB-Löschen entfernen, sonst fehlen Bilder bei Fehlern.
     for (const b of bilder) {
-      if (b.url.includes("blob.vercel-storage.com") || b.url.includes("public.blob.vercel-storage.com")) {
+      if (b.url.includes("blob.vercel-storage.com")) {
         try {
           await del(b.url);
         } catch {
@@ -99,8 +107,8 @@ export async function deleteMaschine(id: string) {
         }
       }
     }
-    await db.delete(maschinen).where(eq(maschinen.id, id));
     revalidatePath("/maschinen");
+    revalidatePath("/maschinen-neu");
     revalidatePath("/admin/maschinen");
     return { success: true };
   } catch (e) {
